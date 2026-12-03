@@ -118,22 +118,29 @@ source .venv/bin/activate
 
 ```bash
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -r backend/requirements.txt   # backend
+pip install -r requirements.txt           # GUI extras (customtkinter)
 ```
 
 ### 5. Run the Application
 
-Start the backend:
+The backend uses relative imports, so start it as a package from the `backend` folder:
 
 ```bash
-python backend/app/main.py
+cd backend
+uvicorn app.main:app --reload
 ```
 
-Start the GUI:
+Start the GUI from the repository root:
 
 ```bash
 python Gui/main.py
 ```
+
+The backend expects a Bitcoin Core node in **regtest** mode with wallets named
+`merchant` and `customer` (RPC URL, credentials and wallet names are in
+`backend/app/config.py`). Set `NETWORK` to `regtest`, `signet`, `test` or `main`
+and place the node's RPC settings in the matching environment variables.
 
 ### 6. Deactivate the Virtual Environment
 

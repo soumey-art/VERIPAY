@@ -1,5 +1,3 @@
-from venv import create
-
 import customtkinter as ctk
 from tkinter import messagebox
 from api import ApiError, sats_to_btc
@@ -29,8 +27,9 @@ class LoginPage(ctk.CTkFrame):
         self.h = title(box, "Login in"); self.h.pack(padx=30, pady=(24, 2), anchor= "w")
         ctk.CTkLabel(box, text="Your private keys never leave your own wallet.",
 text_color="grey").pack(padx=30, anchor="w")
-        self.pw = ctk.CTkEntry(box, placeholder_text="Email", width=320)
+        self.email = ctk.CTkEntry(box, placeholder_text="Email", width=320)
         self.email.pack(padx=30, pady=(18,8))
+        self.pw = ctk.CTkEntry(box, placeholder_text="Password", width=320, show="*")
         self.pw.pack(padx=30, pady=8)
         self.role = ctk.CTkOptionMenu(box, values=["merchant", "customer"], width=320, fg_color=PINE, button_color=PINE_D)
         self.err= ctk.CTkLabel(box, text= "", text_color="#a63d2f", wraplength=320)
@@ -89,7 +88,7 @@ class InvoicesPage(ctk.CTkFrame):
     def create(self):
         try:
             self.app.api.create_invoice(int(self.amt.get()), self.desc.get().strip())
-            self.amt.delete(0,"end"); self.desc.delel(0,"end"); self.err,self.configure(text="")
+            self.amt.delete(0,"end"); self.desc.delete(0,"end"); self.err.configure(text="")
             self.refresh()
         except (ValueError, ApiError) as ex:
             self.err.configure(text=str(ex) if isinstance(ex, ApiError) else "Amount must be a whole number of satoshis.")

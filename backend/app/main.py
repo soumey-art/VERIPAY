@@ -14,11 +14,14 @@ from .crypto.psbt import address_matches_chain, parse_psbt, summarize, txid_of
 from .db import Invoice, Session, User, VerificationRecord, audit, init_db, now
 from .security import check_password, hash_password, make_token, read_token
 from .services import process_payment, refresh_invoice
+from .fake_node import FakeNode, dev_router
 
 app = FastAPI(title="VeriPay", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 bearer = HTTPBearer(auto_error=False)
-_rpc = BitcoinRpc()
+_rpc = FakeNode() if config.NODE_MODE == "fake" else BitcoinRpc()
+if config.NODE_MODE == "fake":
+    app.include_router(dev_router(_rpc), prefix="/api/v1/dev")
 
 
 @app.on_event("startup")

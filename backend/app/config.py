@@ -13,3 +13,5 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///veripay.db")
 
 HRP = {"main": "bc", "test": "tb", "signet": "tb", "regtest": "bcrt"}
 CHAIN = {"main": "main", "test": "test", "signet": "signet", "regtest": "regtest"}[NETWORK]
+NODE_MODE = os.getenv("NODE_MODE", "real")
+FAKE_BLOCK_SECOND = int(os.getenv("FAKE_BLOCK_SECOND", "10"))

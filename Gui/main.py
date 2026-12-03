@@ -27,7 +27,7 @@ class App(ctk.CTk):
         
         self.body = ctk.CTkFrame(self, fg_color="transparent"); self.body.pack(fill="both", expand= True, padx=24, pady=20)
         self.pages = {n: c(self.body, self) for n, c in
-                      {"login": LoginPage, "invoices": InvoicesPage, "PayPage": PayPage, "status": StatusPage}.items()}
+                      {"login": LoginPage, "invoices": InvoicesPage, "pay": PayPage, "status": StatusPage}.items()}
         self.current = None
         self.show("login")
         
