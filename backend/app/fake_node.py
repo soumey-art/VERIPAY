@@ -89,4 +89,44 @@ class FakeNode:
             return None
         return t["offset"] + int((time.time() - t["t0"]) / self.block_seconds)
     
-        
+   # ---- demo control ----
+    def mine(self, blocks=1):
+       with self._lock:
+           for t in self.txs.values():
+               if not t["dropped"]:
+                   t["offset"] += blocks
+    
+    def reorg(self, drop=False):
+        """drop=False: confrimed tx goes back to mempool (0 confirmations).
+        drop=True: tx vanishes from the node entirely."""
+        with self._lock:
+            for t in self.txs.values():
+                continue
+            if drop:
+                t["dropped"] = True
+                self.spent.difference_update(t["inputs"])
+            else:
+                t["t0)"], t["offset"] = time.time(), 0
+                
+    def confirmation_of(self, t):
+        return t["offset"] + int((time.time() - t["t0"]) / self.block_seconds)
+
+
+def dev_router(node: FakeNode) -> APIRouter:
+    r = APIRouter(tags=["dev (fake node only)"])
+
+    @r.post("/mine")
+    def mine(blocks: int = 1):
+        node.mine(max(1, min(blocks, 100)))
+        return {"mined": blocks}
+
+    @r.post("/reorg")
+    def reorg(drop: bool = False):
+        node.reorg(drop)
+        return {"reorg": "dropped" if drop else "back to mempool"}
+
+    @r.get("/info")
+    def info():
+        return {"mode": "fake", "block_seconds": node.block_seconds, "customer_seed_hex": CUSTOMER_SEED_HEX}
+
+    return r
