@@ -28,15 +28,15 @@ def _root(seed_hex):
 class FakeNode:
     
     def __init__(self, block_seconds=None):
-        self.block_seconds =block_seconds or config.FAKE_BLOCK_SECONDS
+        self.block_seconds =block_seconds or config.FAKE_BLOCK_SECOND
         self._lock = threading.Lock()
         self._cust_root = _root(CUSTOMER_SEED_HEX)
         child = self._cust_root.derive(PATH)
         self._cust_pub = child.key.get_public_key()
-        self._cust_spk = script.p2pkh(self._cust_pub)
+        self._cust_spk = script.p2wpkh(self._cust_pub)
         self._merchant_root = _root(MERCHANT_SEED_HEX)
         self._next_index = int(time.time())
-        self.utoxs, self.spent, self.txs = {}, set(), {}
+        self.utxos, self.spent, self.txs = {}, set(), {}
         
     def get_chain(self):
         return "regtest"
@@ -45,7 +45,7 @@ class FakeNode:
         with self._lock:
             idx, self._next_index = self._next_index, self._next_index + 1
             child = self._merchant_root.derive(f"m/84h/1h/0h/0/{idx}")
-            return script.p2pkh(child.key.get_public_key()).address(NET)
+            return script.p2wpkh(child.key.get_public_key()).address(NET)
         
     def create_funded_psbt(self, address, amount_sat):
         funding = amount_sat + 5_000_000
@@ -58,29 +58,30 @@ class FakeNode:
         psbt.inputs[0].bip32_derivations[self._cust_pub] = DerivationPath(
             self._cust_root.my_fingerprint, bip32.parse_path(PATH))
         with self._lock:
-            self.utoxs[(prev_txid.hex(), 0)] = (funding, self._cust_spk.data)
+            self.utxos[(prev_txid.hex(), 0)] = (funding, self._cust_spk.data)
+        return psbt.to_string()
             
     def test_mempool_accept(self, tx_hex):
         tx = Transaction.parse(bytes.fromhex(tx_hex))
         for i, v in enumerate(tx.vin):
             key = (v.txid.hex(), v.vout)
-            if key not in self.utoxs:
+            if key not in self.utxos:
                 return False, "missing-inputs"
             if key in self.spent:
-                return False, "txn-mempool-comflict"
+                return False, "txn-mempool-conflict"
             amount, spk = self.utxos[key]
             items = v.witness.items if v.witness is not None else []
             ok, _ = verify_p2wpkh_input(tx, i, spk, amount, items)
             if not ok:
                 return False, "mandatory-script-verify-flag-failed"
-        return True, 
+        return True, ""
     
     def send_raw(self, tx_hex):
         tx = Transaction.parse(bytes.fromhex(tx_hex))
         txid = txid_of(tx)
         with self._lock:
             self.spent.update((v.txid.hex(), v.vout) for v in tx.vin)
-            self.txs[txid] = {"t0": time.time(), "offset": 0, "dropped": False, "input":  [(v.txid.hex(), v.vout) for v in tx.vin]}
+            self.txs[txid] = {"t0": time.time(), "offset": 0, "dropped": False, "inputs": [(v.txid.hex(), v.vout) for v in tx.vin]}
         return txid
     
     def confirmation(self, txid):
@@ -101,12 +102,11 @@ class FakeNode:
         drop=True: tx vanishes from the node entirely."""
         with self._lock:
             for t in self.txs.values():
-                continue
-            if drop:
-                t["dropped"] = True
-                self.spent.difference_update(t["inputs"])
-            else:
-                t["t0)"], t["offset"] = time.time(), 0
+                if drop:
+                    t["dropped"] = True
+                    self.spent.difference_update(t["inputs"])
+                else:
+                    t["t0"], t["offset"] = time.time(), 0
                 
     def confirmation_of(self, t):
         return t["offset"] + int((time.time() - t["t0"]) / self.block_seconds)

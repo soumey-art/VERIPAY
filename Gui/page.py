@@ -69,9 +69,9 @@ class InvoicesPage(ctk.CTkFrame):
         self.amt = ctk.CTkEntry(self.form, placeholder_text="Amount (sats)", width=150); 
         self.amt.grid(row=1, column=0, padx=16, pady=(0,14))
         self.desc = ctk.CTkEntry(self.form, placeholder_text="Description", width=320);
-        self.desc.grid(column=1, padx=4, pady= (0,14))
+        self.desc.grid(row=1, column=1, padx=4, pady=(0,14))
         button(self.form, "Create invoice", self.create).grid(row=1, column=2, padx=16, pady=(0,14))
-        self.err = ctk.CTkLabel(self, text="", font=("Segeo UI", 18, "bold"));
+        self.err = ctk.CTkLabel(self, text="", text_color="#a63d2f"); self.err.pack(anchor="w")
         self.heading = ctk.CTkLabel(self, text="", font=("Segoe UI", 18, "bold")); self.heading.pack(anchor="w", pady=(4, 6))
         self.list = ctk.CTkScrollableFrame(self); self.list.pack(fill="both", expand=True)
         self._job = None
@@ -100,14 +100,17 @@ class InvoicesPage(ctk.CTkFrame):
             rows = []; self.err.configure(text=str(ex))
         for w in self.list.winfo_children(): w.destroy()
         if not rows:
-            ctk.CTkLabel(self.list, text="No invoices yet. Create one above to get a payment address.", text_color="gray").pack(pady=20)
+            msg = ("No invoices yet. Create one above to get a payment address." if self.app.api.role == "merchant"
+                   else "Nothing to pay right now. Invoices from merchants will appear here.")
+            ctk.CTkLabel(self.list, text=msg, text_color="gray").pack(pady=20)
         for i, inv in enumerate(rows):
             r = ctk.CTkFrame(self.list, fg_color="transparent"); r.pack(fill="x", pady=3)
             ctk.CTkLabel(r, text=inv["description"], width=240, anchor="w").pack(side="left", padx=8)
             ctk.CTkLabel(r, text=sats_to_btc(inv["amount_sat"]), font=MONO, width=120).pack(side="left")
             badge(r, inv["status"]).pack(side="left", padx=12)
-            ctk.CTkButton(r, text="Pay", width=60, fg_color="transparent", border_width=1, text_color=("black", "white"),
-                          command=lambda x=inv["id"]: self.app.show("pay", x)).pack(side="right", padx=4)
+            if self.app.api.role == "customer" and inv["status"] in ("pending", "underpaid"):
+                ctk.CTkButton(r, text="Pay", width=60, fg_color="transparent", border_width=1, text_color=("black", "white"),
+                              command=lambda x=inv["id"]: self.app.show("pay", x)).pack(side="right", padx=4)
             ctk.CTkButton(r, text="Status", width=60, fg_color="transparent", border_width=1, text_color=("black", "white"),
                           command=lambda x=inv["id"]: self.app.show("status", x)).pack(side="right")
         self._job = self.after(5000, self.refresh)
@@ -222,4 +225,4 @@ class StatusPage(ctk.CTkScrollableFrame):
             ctk.CTkLabel(c2, text=f"txid {inv['txid']}", font=("Courier New", 10), wraplength=640, justify="left").pack(anchor="w", padx=14, pady=10)
         ctk.CTkLabel(c2, text="Updates every 5 seconds.", text_color="gray", font=("Segoe UI", 11)).pack(anchor="w", padx=14, pady=(4, 12))
         self._job = self.after(5000, self.refresh)
- 
+        

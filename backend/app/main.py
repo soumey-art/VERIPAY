@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 
 from . import config
@@ -119,7 +120,10 @@ def create_invoice(body: NewInvoice, user=Depends(current_user), db=Depends(get_
 @app.get("/api/v1/invoices")
 def list_invoices(user=Depends(current_user), db=Depends(get_db), rpc=Depends(get_rpc)):
     q = db.query(Invoice)
-    q = q.filter_by(merchant_id=user.id) if user.role == "merchant" else q.filter_by(payer_id=user.id)
+    if user.role == "merchant":
+        q = q.filter_by(merchant_id=user.id)
+    else:   # customers see their own payments plus invoices nobody has paid yet
+        q = q.filter(or_(Invoice.payer_id == user.id, Invoice.payer_id.is_(None)))
     rows = q.order_by(Invoice.created_at.desc()).all()
     for inv in rows:
         refresh_invoice(db, inv, rpc)
@@ -175,3 +179,4 @@ def inspect_psbt(body: PsbtOnly, user=Depends(current_user)):
         return {"txid": txid_of(psbt.tx), **summarize(psbt), "signed_inputs": sum(1 for i in psbt.inputs if i.partial_sigs)}
     except Exception as e:
         raise HTTPException(400, f"Invalid PSBT: {e}")
+    
