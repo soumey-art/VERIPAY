@@ -94,6 +94,21 @@ class NewInvoice(BaseModel):
     description: str = Field(min_length=1, max_length=200)
 
 
+def visible_invoice(db, invoice_id: str, user: User) -> Invoice:
+    """Return the invoice only if this user may see it, otherwise 404 (so ids can't be probed).
+    Merchant: only their own invoices.  Customer: unpaid invoices, or ones they paid themselves."""
+    inv = db.get(Invoice, invoice_id)
+    if inv is None:
+        raise HTTPException(404, "Invoice not found")
+    if user.role == "merchant":
+        allowed = inv.merchant_id == user.id
+    else:
+        allowed = inv.payer_id is None or inv.payer_id == user.id
+    if not allowed:
+        raise HTTPException(404, "Invoice not found")
+    return inv
+
+
 def invoice_dict(i: Invoice) -> dict:
     return {"id": i.id, "description": i.description, "amount_sat": i.amount_sat, "address": i.address,
             "status": i.status, "created_at": i.created_at.isoformat()}
@@ -132,9 +147,7 @@ def list_invoices(user=Depends(current_user), db=Depends(get_db), rpc=Depends(ge
 
 @app.get("/api/v1/invoices/{invoice_id}")
 def get_invoice(invoice_id: str, user=Depends(current_user), db=Depends(get_db), rpc=Depends(get_rpc)):
-    inv = db.get(Invoice, invoice_id)
-    if not inv:
-        raise HTTPException(404, "Invoice not found")
+    inv = visible_invoice(db, invoice_id, user)
     confirmations = refresh_invoice(db, inv, rpc)
 
     if user.role == "customer" and inv.unsigned_psbt is None and inv.status == "pending":
@@ -160,11 +173,9 @@ class Submission(BaseModel):
 
 @app.post("/api/v1/payments/verify")
 def verify_payment(body: Submission, user=Depends(current_user), db=Depends(get_db), rpc=Depends(get_rpc)):
-    inv = db.get(Invoice, body.invoice_id)
-    if not inv:
-        raise HTTPException(404, "Invoice not found")
     if user.role != "customer":
         raise HTTPException(403, "Only customers can submit payments")
+    inv = visible_invoice(db, body.invoice_id, user)
     return process_payment(db, inv, body.signed_psbt, user.id, rpc)
 
 
@@ -179,4 +190,3 @@ def inspect_psbt(body: PsbtOnly, user=Depends(current_user)):
         return {"txid": txid_of(psbt.tx), **summarize(psbt), "signed_inputs": sum(1 for i in psbt.inputs if i.partial_sigs)}
     except Exception as e:
         raise HTTPException(400, f"Invalid PSBT: {e}")
-    
