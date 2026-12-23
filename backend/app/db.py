@@ -27,6 +27,7 @@ class Invoice(Base):
     __tablename__ = "invoices"
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     merchant_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)   # who the bill is for
     payer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     description: Mapped[str]
     amount_sat: Mapped[int]

@@ -70,6 +70,8 @@ class InvoicesPage(ctk.CTkFrame):
         self.amt.grid(row=1, column=0, padx=16, pady=(0,14))
         self.desc = ctk.CTkEntry(self.form, placeholder_text="Description", width=320);
         self.desc.grid(row=1, column=1, padx=4, pady=(0,14))
+        self.cust = ctk.CTkEntry(self.form, placeholder_text="Customer email", width=320)
+        self.cust.grid(row=2, column=1, padx=4, pady=(0,14))
         button(self.form, "Create invoice", self.create).grid(row=1, column=2, padx=16, pady=(0,14))
         self.err = ctk.CTkLabel(self, text="", text_color="#a63d2f"); self.err.pack(anchor="w")
         self.heading = ctk.CTkLabel(self, text="", font=("Segoe UI", 18, "bold")); self.heading.pack(anchor="w", pady=(4, 6))
@@ -87,8 +89,8 @@ class InvoicesPage(ctk.CTkFrame):
     
     def create(self):
         try:
-            self.app.api.create_invoice(int(self.amt.get()), self.desc.get().strip())
-            self.amt.delete(0,"end"); self.desc.delete(0,"end"); self.err.configure(text="")
+            self.app.api.create_invoice(int(self.amt.get()), self.desc.get().strip(), self.cust.get().strip())
+            self.amt.delete(0,"end"); self.desc.delete(0,"end"); self.cust.delete(0,"end"); self.err.configure(text="")
             self.refresh()
         except (ValueError, ApiError) as ex:
             self.err.configure(text=str(ex) if isinstance(ex, ApiError) else "Amount must be a whole number of satoshis.")

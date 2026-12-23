@@ -137,6 +137,23 @@ Start the GUI from the repository root:
 python Gui/main.py
 ```
 
+## 🧪 Testing (off-chain)
+
+The tests use a simulated Bitcoin node and a temporary database, so no Bitcoin Core is needed.
+
+```bash
+cd backend
+python -m pytest test -v
+```
+
+Run the demo scenarios (valid payment, reorg, tampering, duplicate, wrong invoice):
+
+```powershell
+$env:NODE_MODE="fake"; python -m uvicorn app.main:app
+# second terminal, from backend/
+python demo_offchain.py
+```
+
 The backend expects a Bitcoin Core node in **regtest** mode with wallets named
 `merchant` and `customer` (RPC URL, credentials and wallet names are in
 `backend/app/config.py`). Set `NETWORK` to `regtest`, `signet`, `test` or `main`

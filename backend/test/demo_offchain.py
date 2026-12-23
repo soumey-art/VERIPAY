@@ -28,7 +28,8 @@ def signup(role):
 
 
 def new_invoice(merchant, sats, label):
-    return call("POST", "/invoices", merchant, json={"amount_sat": sats, "description": label})["id"]
+    return call("POST", "/invoices", merchant, json={"amount_sat": sats, "description": label,
+                                                     "customer_email": f"customer{stamp}@demo.com"})["id"]
 
 
 def issued_psbt(customer, invoice_id):

@@ -44,8 +44,8 @@ class BitcoinRpc:
         amount_btc = format(Decimal(amount_sat) / Decimal(10 ** 8), ".8f")
         res = self._call(
             "walletcreatefundedpsbt",
-            [[], [{address: amount_btc}], 0, {"includeWatching": False}, True],
-            wallet=config.MERCHANT_WALLET,
+            [[], [{address: amount_btc}], 0, {}, True],
+            wallet=config.CUSTOMER_WALLET,      # the payer's coins fund the invoice
         )
         return res["psbt"]
 

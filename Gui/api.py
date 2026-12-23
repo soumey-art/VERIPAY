@@ -63,8 +63,8 @@ class Api:
     def list_invoices(self):
         return  self._req("GET", "/invoices")
     
-    def create_invoice(self, amount_sat, description):
-        return self._req("POST", "/invoices", json={"amount_sat": amount_sat, "description": description})
+    def create_invoice(self, amount_sat, description, customer_email):
+        return self._req("POST", "/invoices", json={"amount_sat": amount_sat, "description": description, "customer_email": customer_email})
  
     def get_invoice(self, invoice_id):
         return self._req("GET", f"/invoices/{invoice_id}")

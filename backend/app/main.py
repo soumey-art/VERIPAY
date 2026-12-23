@@ -6,7 +6,6 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
-from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 
 from . import config
@@ -92,21 +91,7 @@ def login(body: Credentials, db=Depends(get_db)):
 class NewInvoice(BaseModel):
     amount_sat: int = Field(ge=546, le=21_000_000 * 100_000_000)     # 546 = dust limit
     description: str = Field(min_length=1, max_length=200)
-
-
-def visible_invoice(db, invoice_id: str, user: User) -> Invoice:
-    """Return the invoice only if this user may see it, otherwise 404 (so ids can't be probed).
-    Merchant: only their own invoices.  Customer: unpaid invoices, or ones they paid themselves."""
-    inv = db.get(Invoice, invoice_id)
-    if inv is None:
-        raise HTTPException(404, "Invoice not found")
-    if user.role == "merchant":
-        allowed = inv.merchant_id == user.id
-    else:
-        allowed = inv.payer_id is None or inv.payer_id == user.id
-    if not allowed:
-        raise HTTPException(404, "Invoice not found")
-    return inv
+    customer_email: str = Field(min_length=3, max_length=255)
 
 
 def invoice_dict(i: Invoice) -> dict:
@@ -118,13 +103,16 @@ def invoice_dict(i: Invoice) -> dict:
 def create_invoice(body: NewInvoice, user=Depends(current_user), db=Depends(get_db), rpc=Depends(get_rpc)):
     if user.role != "merchant":
         raise HTTPException(403, "Only merchants can create invoices")
+    customer = db.query(User).filter_by(email=body.customer_email.strip().lower(), role="customer").first()
+    if not customer:
+        raise HTTPException(400, "No customer account with that email")
     try:
         address = rpc.get_new_address()                  # unique address per invoice
         if not address_matches_chain(address, rpc.get_chain()):
             raise HTTPException(502, "Node returned an address for the wrong network")
     except RpcError as e:
         raise HTTPException(502, str(e))
-    inv = Invoice(id=uuid.uuid4().hex[:12], merchant_id=user.id, description=body.description, amount_sat=body.amount_sat,
+    inv = Invoice(id=uuid.uuid4().hex[:12], merchant_id=user.id, customer_id=customer.id, description=body.description, amount_sat=body.amount_sat,
                   address=address, expires_at=now() + timedelta(minutes=config.INVOICE_TTL_MIN))
     db.add(inv)
     audit(db, user.id, "invoice.create", inv.id)
@@ -132,13 +120,23 @@ def create_invoice(body: NewInvoice, user=Depends(current_user), db=Depends(get_
     return invoice_dict(inv)
 
 
+def find_invoice(db, invoice_id: str, user: User) -> Invoice:
+    """Only the owning merchant and the billed customer may access an invoice.
+    Everyone else gets 404, so they cannot tell whether the ID exists."""
+    inv = db.get(Invoice, invoice_id)
+    allowed = inv and user.id == (inv.merchant_id if user.role == "merchant" else inv.customer_id)
+    if not allowed:
+        raise HTTPException(404, "Invoice not found")
+    return inv
+
+
 @app.get("/api/v1/invoices")
 def list_invoices(user=Depends(current_user), db=Depends(get_db), rpc=Depends(get_rpc)):
     q = db.query(Invoice)
     if user.role == "merchant":
         q = q.filter_by(merchant_id=user.id)
-    else:   # customers see their own payments plus invoices nobody has paid yet
-        q = q.filter(or_(Invoice.payer_id == user.id, Invoice.payer_id.is_(None)))
+    else:   # customers see only invoices addressed to them
+        q = q.filter_by(customer_id=user.id)
     rows = q.order_by(Invoice.created_at.desc()).all()
     for inv in rows:
         refresh_invoice(db, inv, rpc)
@@ -147,7 +145,7 @@ def list_invoices(user=Depends(current_user), db=Depends(get_db), rpc=Depends(ge
 
 @app.get("/api/v1/invoices/{invoice_id}")
 def get_invoice(invoice_id: str, user=Depends(current_user), db=Depends(get_db), rpc=Depends(get_rpc)):
-    inv = visible_invoice(db, invoice_id, user)
+    inv = find_invoice(db, invoice_id, user)
     confirmations = refresh_invoice(db, inv, rpc)
 
     if user.role == "customer" and inv.unsigned_psbt is None and inv.status == "pending":
@@ -175,7 +173,7 @@ class Submission(BaseModel):
 def verify_payment(body: Submission, user=Depends(current_user), db=Depends(get_db), rpc=Depends(get_rpc)):
     if user.role != "customer":
         raise HTTPException(403, "Only customers can submit payments")
-    inv = visible_invoice(db, body.invoice_id, user)
+    inv = find_invoice(db, body.invoice_id, user)
     return process_payment(db, inv, body.signed_psbt, user.id, rpc)
 
 
@@ -190,3 +188,4 @@ def inspect_psbt(body: PsbtOnly, user=Depends(current_user)):
         return {"txid": txid_of(psbt.tx), **summarize(psbt), "signed_inputs": sum(1 for i in psbt.inputs if i.partial_sigs)}
     except Exception as e:
         raise HTTPException(400, f"Invalid PSBT: {e}")
+    
